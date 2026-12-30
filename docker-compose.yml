@@ -1,0 +1,12 @@
+# The sample app we preview in demos — deliberately minimal.
+# traefik/whoami is a tiny web server that answers with its container
+# name and request details: perfect for SEEING which preview answered.
+#
+# Note what is NOT here, because the compose checker would refuse it:
+# no host port ("80" lets Docker pick a free one per preview),
+# no container_name, no bind mounts, no external resources.
+services:
+  web:
+    image: traefik/whoami
+    ports:
+      - "80"
