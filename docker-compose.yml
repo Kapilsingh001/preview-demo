@@ -1,12 +1,43 @@
-# The sample app we preview in demos — deliberately minimal.
-# traefik/whoami is a tiny web server that answers with its container
-# name and request details: perfect for SEEING which preview answered.
+# The app "Rahul's team" is building — what PreviewPort deploys per PR.
 #
-# Note what is NOT here, because the compose checker would refuse it:
-# no host port ("80" lets Docker pick a free one per preview),
-# no container_name, no bind mounts, no external resources.
+# Stage 11 made it realistic: a web service plus its OWN database, seeded
+# with test data on first boot. Every preview gets a fresh copy of both —
+# that's the whole point of `docker compose -p <project>`: project-scoped
+# containers, network AND volumes.
+#
+# Passes every compose-checker rule, and shows off two contracts:
+#
+#   SECRETS:  ${PREVIEW_GREETING:-...} is filled by PreviewPort at deploy
+#             time from the org's encrypted secret store (Stage 11).
+#             whoami prints it as "Name: ..." in every response, so you
+#             can SEE the injection from the browser.
+#
+#   SEEDING:  postgres runs every file in /docker-entrypoint-initdb.d on
+#             FIRST boot (empty data dir) — and each preview's data dir is
+#             a fresh project-scoped volume, so each preview seeds itself.
+#             Note the :ro — a READ-ONLY bind mount, which the checker
+#             allows; only WRITABLE ones break preview isolation.
+
 services:
   web:
     image: traefik/whoami
+    environment:
+      WHOAMI_NAME: ${PREVIEW_GREETING:-no-secret-configured}
     ports:
-      - "80"
+      - "80"          # container port only; Docker picks the host port
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: preview-only-password   # a THROWAWAY db; fine here
+      POSTGRES_DB: app
+    volumes:
+      - ./seed:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
