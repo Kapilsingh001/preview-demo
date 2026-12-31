@@ -1,45 +1,14 @@
- # my first real preview_1
-
-# The app "Rahul's team" is building — what PreviewPort deploys per PR.
+# The app a customer's team is building — what PreviewPort deploys per PR.
 #
-# Stage 11 made it realistic: a web service plus its OWN database, seeded
-# with test data on first boot. Every preview gets a fresh copy of both —
-# that's the whole point of `docker compose -p <project>`: project-scoped
-# containers, network AND volumes.
-#
-# Passes every compose-checker rule, and shows off two contracts:
-#
-#   SECRETS:  ${PREVIEW_GREETING:-...} is filled by PreviewPort at deploy
-#             time from the org's encrypted secret store (Stage 11).
-#             whoami prints it as "Name: ..." in every response, so you
-#             can SEE the injection from the browser.
-#
-#   SEEDING:  postgres runs every file in /docker-entrypoint-initdb.d on
-#             FIRST boot (empty data dir) — and each preview's data dir is
-#             a fresh project-scoped volume, so each preview seeds itself.
-#             Note the :ro — a READ-ONLY bind mount, which the checker
-#             allows; only WRITABLE ones break preview isolation.
+# It's now a real (tiny) website: nginx serving site/index.html.
+# Edit anything in site/index.html in a pull request, and the PR's
+# preview link shows the changed page — what a designer or client
+# actually looks at. No code reading required.
 
 services:
   web:
-    image: traefik/whoami
-    environment:
-      WHOAMI_NAME: ${PREVIEW_GREETING:-no-secret-configured}
+    image: nginx:alpine
+    volumes:
+      - ./site:/usr/share/nginx/html:ro   # read-only mount: checker-approved
     ports:
       - "80"          # container port only; Docker picks the host port
-    depends_on:
-      db:
-        condition: service_healthy
-
-  db:
-    image: postgres:16
-    environment:
-      POSTGRES_PASSWORD: preview-only-password   # a THROWAWAY db; fine here
-      POSTGRES_DB: app
-    volumes:
-      - ./seed:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
